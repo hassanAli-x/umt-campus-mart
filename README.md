@@ -59,4 +59,4 @@ Student & Developer at the University of Management and Technology (UMT), Lahore
 Building practical web applications for campus communities.
 
 - **GitHub:** [github.com/hassanAli-x](https://github.com/hassanAli-x)
-- **Live Project:** [umt-campus-mart.vercel.app](https://umt-campus-mart.vercel.app)
+- **Portfolio:** [hassan-ali-portfolio-x.vercel.app](https://hassan-ali-portfolio-x.vercel.app/)
