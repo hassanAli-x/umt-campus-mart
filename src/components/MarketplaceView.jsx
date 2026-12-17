@@ -25,6 +25,9 @@ export default function MarketplaceView({
   onSelectProduct,
   onResetFilters,
   loading,
+  hasMore,
+  loadingMore,
+  onLoadMore,
 }) {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
 
@@ -197,17 +200,32 @@ export default function MarketplaceView({
         </div>
 
         {filteredProducts.length > 0 ? (
-          <div className="product-grid">
-            {filteredProducts.map((product) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                isSaved={savedIds.includes(product.id)}
-                onToggleSave={onToggleSave}
-                onSelect={onSelectProduct}
-              />
-            ))}
-          </div>
+          <>
+            <div className="product-grid">
+              {filteredProducts.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  isSaved={savedIds.includes(product.id)}
+                  onToggleSave={onToggleSave}
+                  onSelect={onSelectProduct}
+                />
+              ))}
+            </div>
+
+            {hasMore && (
+              <div style={{ textAlign: 'center', marginTop: '24px' }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  disabled={loadingMore}
+                  onClick={onLoadMore}
+                >
+                  {loadingMore ? 'Loading...' : 'Load More Listings'}
+                </button>
+              </div>
+            )}
+          </>
         ) : (
           <div className="empty-state">
             <h3>No ads found</h3>

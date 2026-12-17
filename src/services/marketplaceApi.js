@@ -50,17 +50,25 @@ export async function fetchCategories() {
   return data.map((c) => c.name).filter(Boolean)
 }
 
-export async function fetchProducts(currentUserId) {
+export const PRODUCTS_PAGE_SIZE = 24
+
+export async function fetchProducts(
+  currentUserId,
+  { offset = 0, limit = PRODUCTS_PAGE_SIZE } = {}
+) {
   const { data, error } = await supabase
     .from('products')
     .select('*')
     .order('created_at', { ascending: false })
+    .range(offset, offset + limit - 1)
 
   if (error) {
-    return { products: null, error }
+    return { products: null, hasMore: false, error }
   }
+  const rows = data || []
   return {
-    products: (data || []).map((row) => mapDbProduct(row, currentUserId)),
+    products: rows.map((row) => mapDbProduct(row, currentUserId)),
+    hasMore: rows.length === limit,
     error: null,
   }
 }
@@ -86,7 +94,11 @@ export async function uploadProductImage(dataUrl, userId) {
 
   const { error: uploadError } = await supabase.storage
     .from('product-images')
-    .upload(filePath, blob, { contentType: 'image/jpeg', upsert: false })
+    .upload(filePath, blob, {
+      contentType: 'image/jpeg',
+      cacheControl: '31536000',
+      upsert: false,
+    })
 
   if (uploadError) {
     throw new Error(uploadError.message || 'Image upload failed')

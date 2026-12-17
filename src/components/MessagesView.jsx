@@ -12,7 +12,7 @@ export default function MessagesView({
   const [selectedThreadKey, setSelectedThreadKey] = useState(null)
   const [replyText, setReplyText] = useState('')
   const [sending, setSending] = useState(false)
-  const bottomRef = useRef(null)
+  const scrollRef = useRef(null)
 
   const threads = useMemo(() => {
     const map = new Map()
@@ -64,8 +64,11 @@ export default function MessagesView({
   }, [threads, selectedThreadKey])
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [activeThread?.messages.length])
+    const el = scrollRef.current
+    if (el) {
+      el.scrollTop = el.scrollHeight
+    }
+  }, [activeThread?.key, activeThread?.messages.length])
 
   async function handleSend(e) {
     e.preventDefault()
@@ -199,7 +202,7 @@ export default function MessagesView({
                 <span className="condition-pill">Live</span>
               </div>
 
-              <div className="chat-messages-scroll">
+              <div ref={scrollRef} className="chat-messages-scroll">
                 {activeThread.messages.map((msg) => (
                   <div
                     key={msg.id}
@@ -209,7 +212,6 @@ export default function MessagesView({
                     <span className="chat-bubble-time">{msg.timeLabel}</span>
                   </div>
                 ))}
-                <div ref={bottomRef} />
               </div>
 
               <form className="chat-compose" onSubmit={handleSend}>

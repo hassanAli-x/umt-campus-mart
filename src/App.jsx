@@ -19,6 +19,7 @@ import ProfileView from './components/ProfileView'
 import SellModal from './components/SellModal'
 import { DEFAULT_CATEGORIES } from './data/mockData'
 import {
+  PRODUCTS_PAGE_SIZE,
   createInquiry,
   createProduct,
   deleteProduct,
@@ -61,6 +62,8 @@ export default function App() {
   const [dbProducts, setDbProducts] = useState([])
   const [dbReady, setDbReady] = useState(true)
   const [loadingProducts, setLoadingProducts] = useState(true)
+  const [hasMoreProducts, setHasMoreProducts] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
 
   const [localProducts, setLocalProducts] = useState(() =>
     loadStoredJson(STORAGE_LOCAL_PRODUCTS, [])
@@ -89,9 +92,9 @@ export default function App() {
 
   const loadMarketplace = useCallback(async (activeUser) => {
     setLoadingProducts(true)
-    const [catNames, { products, error }] = await Promise.all([
+    const [catNames, { products, hasMore, error }] = await Promise.all([
       fetchCategories(),
-      fetchProducts(activeUser?.id),
+      fetchProducts(activeUser?.id, { offset: 0, limit: PRODUCTS_PAGE_SIZE }),
     ])
 
     if (catNames.length > 0) {
@@ -101,10 +104,12 @@ export default function App() {
     if (error) {
       setDbReady(false)
       setDbProducts([])
+      setHasMoreProducts(false)
     } else {
       setDbReady(true)
       const loaded = products || []
       setDbProducts(loaded)
+      setHasMoreProducts(Boolean(hasMore))
       const params = new URLSearchParams(window.location.search)
       const itemId = params.get('item')
       if (itemId) {
@@ -605,6 +610,24 @@ export default function App() {
     setToast('Signed out')
   }
 
+  async function handleLoadMoreProducts() {
+    if (!dbReady || loadingMore || !hasMoreProducts) return
+    setLoadingMore(true)
+    const { products, hasMore, error } = await fetchProducts(user?.id, {
+      offset: dbProducts.length,
+      limit: PRODUCTS_PAGE_SIZE,
+    })
+    if (!error && Array.isArray(products)) {
+      setDbProducts((prev) => {
+        const existingIds = new Set(prev.map((p) => p.id))
+        const next = products.filter((p) => !existingIds.has(p.id))
+        return [...prev, ...next]
+      })
+      setHasMoreProducts(Boolean(hasMore))
+    }
+    setLoadingMore(false)
+  }
+
   function resetFilters() {
     setSearchQuery('')
     setSelectedCategory('All')
@@ -774,6 +797,9 @@ export default function App() {
             onSelectProduct={handleSelectProduct}
             onResetFilters={resetFilters}
             loading={loadingProducts}
+            hasMore={hasMoreProducts}
+            loadingMore={loadingMore}
+            onLoadMore={handleLoadMoreProducts}
           />
         )}
 

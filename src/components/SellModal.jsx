@@ -3,7 +3,7 @@ import { CONDITIONS, UMT_MEETUP_SPOTS } from '../data/mockData'
 
 const MAX_PHOTOS = 4
 
-function readAndCompressImage(file, maxWidth = 900, quality = 0.8) {
+function readAndCompressImage(file, maxWidth = 720, quality = 0.75) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => {
@@ -112,7 +112,7 @@ export default function SellModal({
     const video = videoRef.current
     if (!video || !video.videoWidth) return
 
-    const maxWidth = 900
+    const maxWidth = 720
     const scale = Math.min(1, maxWidth / video.videoWidth)
     const canvas = document.createElement('canvas')
     canvas.width = Math.round(video.videoWidth * scale)
@@ -120,7 +120,7 @@ export default function SellModal({
     const ctx = canvas.getContext('2d')
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.82)
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.75)
     setForm((prev) => ({
       ...prev,
       images: [...prev.images, dataUrl].slice(0, MAX_PHOTOS),
