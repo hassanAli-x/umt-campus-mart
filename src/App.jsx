@@ -40,6 +40,7 @@ import { supabase } from './supabaseClient'
 const STORAGE_LOCAL_PRODUCTS = 'umt_campus_mart_my_products_v1'
 const STORAGE_SAVED_IDS = 'umt_campus_mart_saved_ids_v1'
 const STORAGE_LOCAL_MESSAGES = 'umt_campus_mart_messages_v1'
+const STORAGE_CHAT_READ_AT = 'umt_campus_mart_chat_read_at_v1'
 
 const ADMIN_EMAIL = 'f2023266012@umt.edu.pk'
 
@@ -53,6 +54,14 @@ function isAdminEmail(email) {
 
 function getMessagesStorageKey(userId) {
   return userId ? `${STORAGE_LOCAL_MESSAGES}_${userId}` : STORAGE_LOCAL_MESSAGES
+}
+
+function getChatReadKey(userId) {
+  return userId ? `${STORAGE_CHAT_READ_AT}_${userId}` : STORAGE_CHAT_READ_AT
+}
+
+function nowMs() {
+  return Date.now()
 }
 
 function loadStoredJson(key, fallback) {
@@ -80,6 +89,7 @@ export default function App() {
     loadStoredJson(STORAGE_SAVED_IDS, [])
   )
   const [messages, setMessages] = useState([])
+  const [lastReadChatAt, setLastReadChatAt] = useState(0)
 
   const [activeView, setActiveView] = useState('home') // 'home' | 'marketplace' | 'detail' | 'messages' | 'profile'
   const [selectedProduct, setSelectedProduct] = useState(null)
@@ -143,8 +153,11 @@ export default function App() {
         }
       })
       setMessages(mergedMsgs)
+      const savedReadAt = Number(localStorage.getItem(getChatReadKey(activeUser.id)) || 0)
+      setLastReadChatAt(Number.isFinite(savedReadAt) ? savedReadAt : 0)
     } else {
       setMessages([])
+      setLastReadChatAt(0)
     }
 
     setLoadingProducts(false)
@@ -193,11 +206,17 @@ export default function App() {
         return [...prev, newMsg]
       })
       if (newMsg.sender_id !== user.id) {
-        setToast(`New message from ${newMsg.sender_name || 'a UMT student'}`)
+        if (activeView === 'messages') {
+          const now = Date.now()
+          setLastReadChatAt(now)
+          localStorage.setItem(getChatReadKey(user.id), String(now))
+        } else {
+          setToast(`New message from ${newMsg.sender_name || 'a UMT student'}`)
+        }
       }
     })
     return unsubscribe
-  }, [user?.id, dbReady])
+  }, [user?.id, dbReady, activeView])
 
   useEffect(() => {
     localStorage.setItem(STORAGE_LOCAL_PRODUCTS, JSON.stringify(localProducts))
@@ -241,6 +260,15 @@ export default function App() {
     () => allProducts.filter((item) => item.status === 'pending').length,
     [allProducts]
   )
+
+  const unreadMessagesCount = useMemo(() => {
+    if (!user?.id) return 0
+    return messages.filter((msg) => {
+      if (msg.sender_id === user.id) return false
+      const ts = msg.created_at ? new Date(msg.created_at).getTime() : 0
+      return ts > lastReadChatAt
+    }).length
+  }, [messages, user, lastReadChatAt])
 
   const myActiveProducts = useMemo(
     () => allProducts.filter((item) => item.isMine && !item.isSold),
@@ -317,6 +345,11 @@ export default function App() {
 
   function navigateTo(view) {
     setActiveView(view)
+    if (view === 'messages' && user?.id) {
+      const now = nowMs()
+      setLastReadChatAt(now)
+      localStorage.setItem(getChatReadKey(user.id), String(now))
+    }
     if (view !== 'detail') {
       const url = new URL(window.location.href)
       if (url.searchParams.has('item')) {
@@ -441,7 +474,7 @@ export default function App() {
 
     const fallbackProduct = {
       ...productInput,
-      id: `p-${Date.now()}`,
+      id: `p-${nowMs()}`,
       status: isAdmin ? 'approved' : 'pending',
       postedAt: 'Just now',
       isMine: true,
@@ -764,8 +797,8 @@ export default function App() {
             >
               <MessageIcon size={17} />
               Messages
-              {messages.length > 0 && (
-                <span className="nav-count-badge">{messages.length}</span>
+              {unreadMessagesCount > 0 && (
+                <span className="nav-count-badge">{unreadMessagesCount}</span>
               )}
             </button>
 
