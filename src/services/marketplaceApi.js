@@ -35,6 +35,7 @@ export function mapDbProduct(row, currentUserId) {
     imageUrl: images[0] || row.image_url || '',
     images,
     isSold: Boolean(row.is_sold),
+    status: row.status || 'approved',
     postedAt: formatRelativeTime(row.created_at),
     isMine: Boolean(currentUserId && row.user_id === currentUserId),
   }
@@ -111,7 +112,7 @@ export async function uploadProductImage(dataUrl, userId) {
   return data?.publicUrl || ''
 }
 
-export async function createProduct(productInput, user) {
+export async function createProduct(productInput, user, initialStatus = 'pending') {
   const rawImages =
     Array.isArray(productInput.images) && productInput.images.length > 0
       ? productInput.images
@@ -135,6 +136,7 @@ export async function createProduct(productInput, user) {
     seller_dept: productInput.sellerDept,
     contact: productInput.contact,
     image_url: uploadedImages[0] || '',
+    status: initialStatus,
   }
 
   let { data, error } = await supabase
@@ -203,6 +205,18 @@ export async function updateProduct(productId, productInput, user) {
 
   if (error) return { product: null, error }
   return { product: mapDbProduct(data, user.id), error: null }
+}
+
+export async function updateProductStatus(productId, status, currentUserId) {
+  const { data, error } = await supabase
+    .from('products')
+    .update({ status })
+    .eq('id', productId)
+    .select('*')
+    .single()
+
+  if (error) return { product: null, error }
+  return { product: mapDbProduct(data, currentUserId), error: null }
 }
 
 export async function toggleProductSold(productId, isSold, currentUserId) {

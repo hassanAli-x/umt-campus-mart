@@ -161,6 +161,34 @@ export default function ProductDetailView({
                 SOLD
               </span>
             )}
+            {!product.isSold && product.status === 'pending' && (
+              <span
+                style={{
+                  padding: '3px 9px',
+                  borderRadius: '4px',
+                  background: 'var(--brown)',
+                  color: '#fff',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                }}
+              >
+                PENDING APPROVAL
+              </span>
+            )}
+            {!product.isSold && product.status === 'rejected' && (
+              <span
+                style={{
+                  padding: '3px 9px',
+                  borderRadius: '4px',
+                  background: 'var(--coral)',
+                  color: '#fff',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                }}
+              >
+                REJECTED
+              </span>
+            )}
           </div>
           <h1 className="detail-title">{product.title}</h1>
 

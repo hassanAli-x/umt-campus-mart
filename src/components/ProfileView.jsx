@@ -13,6 +13,9 @@ function getInitials(name = 'UMT') {
 
 export default function ProfileView({
   user,
+  isAdmin = false,
+  pendingCount = 0,
+  onOpenAdmin,
   myActiveProducts,
   mySoldProducts,
   savedIds,
@@ -97,6 +100,15 @@ export default function ProfileView({
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          {isAdmin && (
+            <button
+              type="button"
+              className="btn btn-coral btn-sm"
+              onClick={onOpenAdmin}
+            >
+              Admin Panel ({pendingCount} Pending)
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-outline btn-sm"

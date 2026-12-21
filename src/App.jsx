@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './App.css'
+import AdminView from './components/AdminView'
 import AuthModal from './components/AuthModal'
 import HomeView from './components/HomeView'
 import {
@@ -32,6 +33,7 @@ import {
   toggleProductSold,
   toggleSavedProduct,
   updateProduct,
+  updateProductStatus,
 } from './services/marketplaceApi'
 import { supabase } from './supabaseClient'
 
@@ -39,8 +41,14 @@ const STORAGE_LOCAL_PRODUCTS = 'umt_campus_mart_my_products_v1'
 const STORAGE_SAVED_IDS = 'umt_campus_mart_saved_ids_v1'
 const STORAGE_LOCAL_MESSAGES = 'umt_campus_mart_messages_v1'
 
+const ADMIN_EMAIL = 'f2023266012@umt.edu.pk'
+
 function isUmtEmail(email) {
   return typeof email === 'string' && email.toLowerCase().endsWith('@umt.edu.pk')
+}
+
+function isAdminEmail(email) {
+  return typeof email === 'string' && email.trim().toLowerCase() === ADMIN_EMAIL
 }
 
 function getMessagesStorageKey(userId) {
@@ -212,6 +220,8 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [toast])
 
+  const isAdmin = isAdminEmail(user?.email)
+
   const allProducts = useMemo(() => {
     if (dbReady) {
       return dbProducts
@@ -220,7 +230,15 @@ export default function App() {
   }, [dbReady, dbProducts, localProducts])
 
   const activeProducts = useMemo(
-    () => allProducts.filter((item) => !item.isSold),
+    () =>
+      allProducts.filter(
+        (item) => !item.isSold && (item.status || 'approved') === 'approved'
+      ),
+    [allProducts]
+  )
+
+  const pendingCount = useMemo(
+    () => allProducts.filter((item) => item.status === 'pending').length,
     [allProducts]
   )
 
@@ -397,23 +415,34 @@ export default function App() {
     }
 
     if (user && dbReady) {
-      const { product, error } = await createProduct(productInput, user)
+      const initialStatus = isAdmin ? 'approved' : 'pending'
+      const { product, error } = await createProduct(
+        productInput,
+        user,
+        initialStatus
+      )
       if (error || !product) {
         throw new Error(error?.message || 'Failed to save listing to Supabase')
       }
       setDbProducts((prev) => [product, ...prev])
       setIsSellOpen(false)
-      setActiveTab('all')
-      setSelectedCategory('All')
-      setSelectedSpot('All')
-      navigateTo('marketplace')
-      setToast('Your ad is now live!')
+      if (isAdmin) {
+        setActiveTab('all')
+        setSelectedCategory('All')
+        setSelectedSpot('All')
+        navigateTo('marketplace')
+        setToast('Your ad is now live!')
+      } else {
+        navigateTo('profile')
+        setToast('Listing submitted! Waiting for admin approval.')
+      }
       return
     }
 
     const fallbackProduct = {
       ...productInput,
       id: `p-${Date.now()}`,
+      status: isAdmin ? 'approved' : 'pending',
       postedAt: 'Just now',
       isMine: true,
     }
@@ -424,6 +453,36 @@ export default function App() {
     setSelectedSpot('All')
     navigateTo('marketplace')
     setToast('Your ad is now live!')
+  }
+
+  async function handleUpdateStatus(product, nextStatus) {
+    if (!isAdmin) return
+    if (dbReady && !String(product.id).startsWith('p-')) {
+      const { product: updated, error } = await updateProductStatus(
+        product.id,
+        nextStatus,
+        user.id
+      )
+      if (error || !updated) {
+        setToast('Could not update listing status')
+        return
+      }
+      setDbProducts((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      )
+      setToast(
+        nextStatus === 'approved' ? 'Listing approved & now live!' : 'Listing rejected'
+      )
+      return
+    }
+    setLocalProducts((prev) =>
+      prev.map((item) =>
+        item.id === product.id ? { ...item, status: nextStatus } : item
+      )
+    )
+    setToast(
+      nextStatus === 'approved' ? 'Listing approved & now live!' : 'Listing rejected'
+    )
   }
 
   async function handleToggleSold(product) {
@@ -727,6 +786,19 @@ export default function App() {
                 : 'Sign In'}
             </button>
 
+            {isAdmin && (
+              <button
+                type="button"
+                className={`icon-nav-btn ${activeView === 'admin' ? 'active' : ''}`}
+                onClick={() => navigateTo('admin')}
+              >
+                Admin
+                {pendingCount > 0 && (
+                  <span className="nav-count-badge">{pendingCount}</span>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               className="btn btn-coral btn-sm"
@@ -837,9 +909,22 @@ export default function App() {
           />
         )}
 
+        {activeView === 'admin' && isAdmin && (
+          <AdminView
+            products={allProducts}
+            onApprove={(product) => handleUpdateStatus(product, 'approved')}
+            onReject={(product) => handleUpdateStatus(product, 'rejected')}
+            onDelete={handleDeleteMine}
+            onSelectProduct={handleSelectProduct}
+          />
+        )}
+
         {activeView === 'profile' && (
           <ProfileView
             user={user}
+            isAdmin={isAdmin}
+            pendingCount={pendingCount}
+            onOpenAdmin={() => navigateTo('admin')}
             myActiveProducts={myActiveProducts}
             mySoldProducts={mySoldProducts}
             savedIds={savedIds}

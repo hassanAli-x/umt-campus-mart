@@ -34,6 +34,12 @@ export default function ProductCard({ product, isSaved, onToggleSave, onSelect }
         )}
 
         {product.isSold && <span className="sold-badge">SOLD</span>}
+        {!product.isSold && product.status === 'pending' && (
+          <span className="status-badge status-pending">PENDING</span>
+        )}
+        {!product.isSold && product.status === 'rejected' && (
+          <span className="status-badge status-rejected">REJECTED</span>
+        )}
 
         {product.images?.length > 1 && (
           <span className="photo-count-badge">{product.images.length} photos</span>
