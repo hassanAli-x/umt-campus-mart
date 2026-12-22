@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './App.css'
 import AdminView from './components/AdminView'
+import AnalyticsView from './components/AnalyticsView'
 import AuthModal from './components/AuthModal'
 import HomeView from './components/HomeView'
 import {
@@ -819,6 +820,14 @@ export default function App() {
                 : 'Sign In'}
             </button>
 
+            <button
+              type="button"
+              className={`icon-nav-btn ${activeView === 'analytics' ? 'active' : ''}`}
+              onClick={() => navigateTo('analytics')}
+            >
+              Reports
+            </button>
+
             {isAdmin && (
               <button
                 type="button"
@@ -939,6 +948,13 @@ export default function App() {
               setActiveTab('all')
               navigateTo('marketplace')
             }}
+          />
+        )}
+
+        {activeView === 'analytics' && (
+          <AnalyticsView
+            user={user}
+            onSignIn={() => setAuthModalState({ open: true, prompt: '' })}
           />
         )}
 

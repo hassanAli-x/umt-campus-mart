@@ -208,6 +208,15 @@ export async function updateProduct(productId, productInput, user) {
 }
 
 export async function updateProductStatus(productId, status, currentUserId) {
+  const rpcRes = await supabase.rpc('rpc_admin_review_product', {
+    p_product_id: String(productId),
+    p_status: status,
+  })
+
+  if (!rpcRes.error && rpcRes.data) {
+    return { product: mapDbProduct(rpcRes.data, currentUserId), error: null }
+  }
+
   const { data, error } = await supabase
     .from('products')
     .update({ status })
@@ -220,6 +229,15 @@ export async function updateProductStatus(productId, status, currentUserId) {
 }
 
 export async function toggleProductSold(productId, isSold, currentUserId) {
+  const rpcRes = await supabase.rpc('rpc_mark_product_sold', {
+    p_product_id: String(productId),
+    p_is_sold: isSold,
+  })
+
+  if (!rpcRes.error && rpcRes.data) {
+    return { product: mapDbProduct(rpcRes.data, currentUserId), error: null }
+  }
+
   const { data, error } = await supabase
     .from('products')
     .update({ is_sold: isSold })
@@ -229,6 +247,21 @@ export async function toggleProductSold(productId, isSold, currentUserId) {
 
   if (error) return { product: null, error }
   return { product: mapDbProduct(data, currentUserId), error: null }
+}
+
+export async function fetchAnalyticsData(minListings = 0) {
+  const [reportRes, hierarchyRes, spotsRes] = await Promise.all([
+    supabase.rpc('fn_get_category_report', { p_min_listings: minListings }),
+    supabase.from('v_category_analytics').select('*'),
+    supabase.from('v_listing_insights').select('*'),
+  ])
+
+  return {
+    categoryReport: reportRes.data || [],
+    hierarchy: hierarchyRes.data || [],
+    spotInsights: spotsRes.data || [],
+    error: reportRes.error || hierarchyRes.error || spotsRes.error || null,
+  }
 }
 
 function extractStoragePath(publicUrl) {
