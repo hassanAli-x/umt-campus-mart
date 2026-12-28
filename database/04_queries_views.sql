@@ -47,10 +47,10 @@ select
   coalesce(parent_cat.name, 'Top Level') as parent_name,
   ct.depth,
   ct.full_path,
-  count(p.id) filter (where p.status = 'approved' and p.is_sold = false)::integer as active_listings
+  count(p.id) filter (where p.status = 'approved' and coalesce(p.is_sold, false) = false)::integer as active_listings
 from cat_tree ct
 left join public.categories parent_cat on parent_cat.id = ct.parent_id
-left join public.products p on p.category = ct.name
+left join public.products p on lower(trim(p.category)) = lower(trim(ct.name))
 group by ct.id, ct.name, parent_cat.name, ct.depth, ct.full_path;
 
 -- 2. Regular CTE + INNER JOIN + LEFT JOIN + GROUP BY + HAVING + COALESCE
@@ -68,13 +68,13 @@ with approved_products as (
 select
   c.name as category_name,
   coalesce(parent_c.name, 'Root') as parent_category,
-  count(distinct ap.id) filter (where ap.is_sold = false)::integer as active_count,
-  count(distinct ap.id) filter (where ap.is_sold = true)::integer as sold_count,
+  count(distinct ap.id) filter (where coalesce(ap.is_sold, false) = false)::integer as active_count,
+  count(distinct ap.id) filter (where coalesce(ap.is_sold, false) = true)::integer as sold_count,
   coalesce(round(avg(ap.price))::integer, 0) as avg_price,
   count(distinct s.id)::integer as total_wishlist_saves
 from public.categories c
 left join public.categories parent_c on parent_c.id = c.parent_id
-inner join approved_products ap on ap.category = c.name
+inner join approved_products ap on lower(trim(ap.category)) = lower(trim(c.name))
 left join public.saved_items s on s.product_id = ap.id
 group by c.name, parent_c.name
 having count(distinct ap.id) >= 1;
@@ -91,7 +91,7 @@ with listings_by_spot as (
       )
     )::integer as wishlisted_listings
   from public.products p
-  where p.status = 'approved' and p.is_sold = false
+  where p.status = 'approved' and coalesce(p.is_sold, false) = false
   group by p.meetup_spot
 ),
 inquiries_by_spot as (
@@ -116,3 +116,7 @@ select * from analytics.v_category_hierarchy;
 
 create or replace view public.v_listing_insights as
 select * from analytics.v_spot_activity;
+
+grant usage on schema analytics to authenticated, anon;
+grant select on analytics.v_category_hierarchy, analytics.v_category_performance, analytics.v_spot_activity to authenticated, anon;
+grant select on public.v_category_analytics, public.v_listing_insights to authenticated, anon;

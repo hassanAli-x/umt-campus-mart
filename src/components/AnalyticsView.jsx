@@ -54,7 +54,7 @@ export default function AnalyticsView({ user, onSignIn }) {
         <div>
           <h2 className="section-title">Campus Analytics &amp; SQL Reports</h2>
           <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-            Live data powered by PostgreSQL Views, CTEs, Joins, and PL/pgSQL RPCs.
+            Live data powered by PostgreSQL Views, CTEs, Joins, and PL/pgSQL RPCs (counts approved listings).
           </p>
         </div>
 

@@ -55,18 +55,18 @@ begin
   select
     c.name as category_name,
     coalesce(parent_c.name, 'Top Level') as parent_category,
-    count(distinct p.id) filter (where p.status = 'approved' and p.is_sold = false)::integer as active_count,
-    count(distinct p.id) filter (where p.status = 'approved' and p.is_sold = true)::integer as sold_count,
+    count(distinct p.id) filter (where p.status = 'approved' and coalesce(p.is_sold, false) = false)::integer as active_count,
+    count(distinct p.id) filter (where p.status = 'approved' and coalesce(p.is_sold, false) = true)::integer as sold_count,
     coalesce(round(avg(p.price) filter (where p.status = 'approved'))::integer, 0) as avg_price,
     count(distinct s.id)::integer as total_saves,
     coalesce(
       sum(public.fn_calculate_campus_savings(p.price, p.condition))
-        filter (where p.status = 'approved' and p.is_sold = false),
+        filter (where p.status = 'approved' and coalesce(p.is_sold, false) = false),
       0
     )::integer as est_student_savings
   from public.categories c
   left join public.categories parent_c on parent_c.id = c.parent_id
-  left join public.products p on p.category = c.name
+  left join public.products p on lower(trim(p.category)) = lower(trim(c.name))
   left join public.saved_items s on s.product_id = p.id
   group by c.name, parent_c.name
   having count(distinct p.id) filter (where p.status = 'approved') >= coalesce(p_min_listings, 0)
@@ -175,3 +175,8 @@ create trigger trg_guard_product_status
   before update on public.products
   for each row
   execute function public.guard_product_status();
+
+grant execute on function public.fn_calculate_campus_savings(integer, text) to authenticated;
+grant execute on function public.fn_get_category_report(integer) to authenticated;
+grant execute on function public.rpc_mark_product_sold(text, boolean) to authenticated;
+grant execute on function public.rpc_admin_review_product(text, text) to authenticated;
