@@ -3,8 +3,9 @@
 -- Multi-step RPC actions (called via supabase.rpc()), and Triggers.
 
 -- 1. Scalar PL/pgSQL function: estimate student savings vs. retail price
+drop function if exists public.fn_calculate_campus_savings(integer, text);
 create or replace function public.fn_calculate_campus_savings(
-  p_price integer,
+  p_price numeric,
   p_condition text
 )
 returns integer
@@ -176,7 +177,7 @@ create trigger trg_guard_product_status
   for each row
   execute function public.guard_product_status();
 
-grant execute on function public.fn_calculate_campus_savings(integer, text) to authenticated;
+grant execute on function public.fn_calculate_campus_savings(numeric, text) to authenticated;
 grant execute on function public.fn_get_category_report(integer) to authenticated;
 grant execute on function public.rpc_mark_product_sold(text, boolean) to authenticated;
 grant execute on function public.rpc_admin_review_product(text, text) to authenticated;
