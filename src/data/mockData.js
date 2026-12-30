@@ -24,7 +24,8 @@ export const UMT_MEETUP_SPOTS = [
 export const CONDITIONS = ['Box Packed', 'Like New', 'Good', 'Fair']
 
 export function formatPrice(amount) {
-  return `Rs. ${Number(amount).toLocaleString('en-PK')}`
+  const num = Number(amount)
+  return `Rs. ${Number.isFinite(num) ? num.toLocaleString('en-PK') : '0'}`
 }
 
 export const INITIAL_PRODUCTS = [

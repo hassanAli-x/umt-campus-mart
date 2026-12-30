@@ -187,12 +187,21 @@ export default function SellModal({
 
   async function handleSubmit(e) {
     e.preventDefault()
-    if (!form.title.trim() || !form.price || Number(form.price) <= 0) {
-      setError('Please enter a valid item title and price in Rs.')
+    const cleanTitle = form.title.trim()
+    const parsedPrice = Math.round(Number(form.price))
+    if (cleanTitle.length < 2 || cleanTitle.length > 120) {
+      setError('Item title must be between 2 and 120 characters.')
+      modalCardRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+    if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+      setError('Please enter a valid whole-number price in Rs.')
+      modalCardRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
     if (!form.sellerName.trim() || !form.contact.trim()) {
       setError('Please provide your name and contact info so buyers can reach you.')
+      modalCardRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
       return
     }
 
@@ -201,13 +210,14 @@ export default function SellModal({
     setError('')
     try {
       await onCreate({
-        title: form.title.trim(),
-        price: Number(form.price),
+        title: cleanTitle,
+        price: parsedPrice,
         category: form.category,
         condition: form.condition,
         meetupSpot: form.meetupSpot,
         description:
-          form.description.trim() || 'Available for pickup on UMT campus.',
+          form.description.trim().slice(0, 2000) ||
+          'Available for pickup on UMT campus.',
         sellerName: form.sellerName.trim(),
         sellerDept: form.sellerDept.trim() || 'UMT Student',
         contact: form.contact.trim(),
@@ -365,6 +375,7 @@ export default function SellModal({
                 <input
                   id="sell-title"
                   name="title"
+                  maxLength={120}
                   className="form-input"
                   placeholder="e.g. Calculus Thomas 14th Edition"
                   value={form.title}
@@ -479,6 +490,7 @@ export default function SellModal({
                 <textarea
                   id="sell-desc"
                   name="description"
+                  maxLength={2000}
                   className="form-input"
                   placeholder="Mention any flaws, included accessories, or preferred meetup times..."
                   value={form.description}

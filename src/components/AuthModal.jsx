@@ -1,10 +1,16 @@
 import { useState } from 'react'
 import { supabase } from '../supabaseClient'
 
-export default function AuthModal({ initialPrompt = '', onClose, onSuccess }) {
-  const [mode, setMode] = useState('signin') // 'signin' | 'signup' | 'reset'
+export default function AuthModal({
+  initialPrompt = '',
+  initialMode = 'signin',
+  onClose,
+  onSuccess,
+}) {
+  const [mode, setMode] = useState(initialMode) // 'signin' | 'signup' | 'reset' | 'update-password'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [fullName, setFullName] = useState('')
   const [department, setDepartment] = useState('')
   const [loading, setLoading] = useState(false)
@@ -15,6 +21,31 @@ export default function AuthModal({ initialPrompt = '', onClose, onSuccess }) {
     e.preventDefault()
     setError('')
     setInfo('')
+
+    if (mode === 'update-password') {
+      if (!password || password.length < 6) {
+        setError('New password must be at least 6 characters.')
+        return
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.')
+        return
+      }
+      setLoading(true)
+      try {
+        const { data, error: updateError } = await supabase.auth.updateUser({
+          password,
+        })
+        if (updateError) {
+          setError(updateError.message)
+          return
+        }
+        onSuccess(data.user, 'Password updated successfully!')
+      } finally {
+        setLoading(false)
+      }
+      return
+    }
 
     const normalizedEmail = email.trim().toLowerCase()
     if (!normalizedEmail) {
@@ -102,7 +133,9 @@ export default function AuthModal({ initialPrompt = '', onClose, onSuccess }) {
               ? 'Sign in to UMT Mart'
               : mode === 'signup'
                 ? 'Create UMT Student Account'
-                : 'Reset Password'}
+                : mode === 'update-password'
+                  ? 'Set New Password'
+                  : 'Reset Password'}
           </h3>
           <button type="button" className="close-btn" onClick={onClose} aria-label="Close">
             ×
@@ -168,21 +201,25 @@ export default function AuthModal({ initialPrompt = '', onClose, onSuccess }) {
                 </>
               )}
 
-              <div className="form-group full">
-                <label htmlFor="auth-email">UMT Student Email (@umt.edu.pk) *</label>
-                <input
-                  id="auth-email"
-                  type="email"
-                  className="form-input"
-                  placeholder="f2023...@umt.edu.pk"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
+              {mode !== 'update-password' && (
+                <div className="form-group full">
+                  <label htmlFor="auth-email">UMT Student Email (@umt.edu.pk) *</label>
+                  <input
+                    id="auth-email"
+                    type="email"
+                    className="form-input"
+                    placeholder="f2023...@umt.edu.pk"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+              )}
 
               {mode !== 'reset' && (
                 <div className="form-group full">
-                  <label htmlFor="auth-password">Password *</label>
+                  <label htmlFor="auth-password">
+                    {mode === 'update-password' ? 'New Password *' : 'Password *'}
+                  </label>
                   <input
                     id="auth-password"
                     type="password"
@@ -193,28 +230,81 @@ export default function AuthModal({ initialPrompt = '', onClose, onSuccess }) {
                   />
                 </div>
               )}
+
+              {mode === 'update-password' && (
+                <div className="form-group full">
+                  <label htmlFor="auth-confirm-password">Confirm New Password *</label>
+                  <input
+                    id="auth-confirm-password"
+                    type="password"
+                    className="form-input"
+                    placeholder="Re-enter new password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                  />
+                </div>
+              )}
             </div>
 
-            <div
-              style={{
-                marginTop: '14px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '8px',
-                fontSize: '13px',
-                color: 'var(--text-light)',
-              }}
-            >
-              {mode === 'signin' ? (
-                <>
-                  <span>
-                    New to UMT Mart?{' '}
+            {mode !== 'update-password' && (
+              <div
+                style={{
+                  marginTop: '14px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '8px',
+                  fontSize: '13px',
+                  color: 'var(--text-light)',
+                }}
+              >
+                {mode === 'signin' ? (
+                  <>
+                    <span>
+                      New to UMT Mart?{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('signup')
+                          setError('')
+                        }}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          fontWeight: 600,
+                          color: 'var(--teal)',
+                          textDecoration: 'underline',
+                        }}
+                      >
+                        Create an account
+                      </button>
+                    </span>
                     <button
                       type="button"
                       onClick={() => {
-                        setMode('signup')
+                        setMode('reset')
+                        setError('')
+                      }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        fontWeight: 600,
+                        color: 'var(--coral)',
+                      }}
+                    >
+                      Forgot password?
+                    </button>
+                  </>
+                ) : (
+                  <span>
+                    Remember your password?{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('signin')
                         setError('')
                       }}
                       style={{
@@ -226,49 +316,12 @@ export default function AuthModal({ initialPrompt = '', onClose, onSuccess }) {
                         textDecoration: 'underline',
                       }}
                     >
-                      Create an account
+                      Sign in
                     </button>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('reset')
-                      setError('')
-                    }}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      fontWeight: 600,
-                      color: 'var(--coral)',
-                    }}
-                  >
-                    Forgot password?
-                  </button>
-                </>
-              ) : (
-                <span>
-                  Remember your password?{' '}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('signin')
-                      setError('')
-                    }}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      fontWeight: 600,
-                      color: 'var(--teal)',
-                      textDecoration: 'underline',
-                    }}
-                  >
-                    Sign in
-                  </button>
-                </span>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="modal-footer">
@@ -282,7 +335,9 @@ export default function AuthModal({ initialPrompt = '', onClose, onSuccess }) {
                   ? 'Sign In'
                   : mode === 'signup'
                     ? 'Create Account'
-                    : 'Send Reset Link'}
+                    : mode === 'update-password'
+                      ? 'Update Password'
+                      : 'Send Reset Link'}
             </button>
           </div>
         </form>

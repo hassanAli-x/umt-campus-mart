@@ -39,6 +39,7 @@ import {
 import { supabase } from './supabaseClient'
 
 const STORAGE_LOCAL_PRODUCTS = 'umt_campus_mart_my_products_v1'
+const STORAGE_CACHED_PRODUCTS = 'umt_campus_mart_cached_products_v1'
 const STORAGE_SAVED_IDS = 'umt_campus_mart_saved_ids_v1'
 const STORAGE_LOCAL_MESSAGES = 'umt_campus_mart_messages_v1'
 const STORAGE_CHAT_READ_AT = 'umt_campus_mart_chat_read_at_v1'
@@ -77,9 +78,13 @@ function loadStoredJson(key, fallback) {
 export default function App() {
   const [user, setUser] = useState(null)
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES)
-  const [dbProducts, setDbProducts] = useState([])
+  const [dbProducts, setDbProducts] = useState(() =>
+    loadStoredJson(STORAGE_CACHED_PRODUCTS, [])
+  )
   const [dbReady, setDbReady] = useState(true)
-  const [loadingProducts, setLoadingProducts] = useState(true)
+  const [loadingProducts, setLoadingProducts] = useState(
+    () => loadStoredJson(STORAGE_CACHED_PRODUCTS, []).length === 0
+  )
   const [hasMoreProducts, setHasMoreProducts] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
 
@@ -92,7 +97,12 @@ export default function App() {
   const [messages, setMessages] = useState([])
   const [lastReadChatAt, setLastReadChatAt] = useState(0)
 
-  const [activeView, setActiveView] = useState('home') // 'home' | 'marketplace' | 'detail' | 'messages' | 'profile'
+  const [activeView, setActiveView] = useState(() => {
+    const params = new URLSearchParams(window.location.search)
+    const viewParam = params.get('view')
+    const allowed = new Set(['home', 'marketplace', 'messages', 'profile', 'analytics', 'admin'])
+    return viewParam && allowed.has(viewParam) ? viewParam : 'home'
+  })
   const [selectedProduct, setSelectedProduct] = useState(null)
 
   const [searchQuery, setSearchQuery] = useState('')
@@ -106,11 +116,14 @@ export default function App() {
 
   const [isSellOpen, setIsSellOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState(null)
-  const [authModalState, setAuthModalState] = useState({ open: false, prompt: '' })
+  const [authModalState, setAuthModalState] = useState({
+    open: false,
+    prompt: '',
+    mode: 'signin',
+  })
   const [toast, setToast] = useState('')
 
   const loadMarketplace = useCallback(async (activeUser) => {
-    setLoadingProducts(true)
     const [catNames, { products, hasMore, error }] = await Promise.all([
       fetchCategories(),
       fetchProducts(activeUser?.id, { offset: 0, limit: PRODUCTS_PAGE_SIZE }),
@@ -128,6 +141,11 @@ export default function App() {
       setDbReady(true)
       const loaded = products || []
       setDbProducts(loaded)
+      try {
+        localStorage.setItem(STORAGE_CACHED_PRODUCTS, JSON.stringify(loaded))
+      } catch {
+        // Ignore storage quota errors
+      }
       setHasMoreProducts(Boolean(hasMore))
       const params = new URLSearchParams(window.location.search)
       const itemId = params.get('item')
@@ -139,6 +157,8 @@ export default function App() {
         }
       }
     }
+
+    setLoadingProducts(false)
 
     if (activeUser?.id) {
       const [dbSaved, { messages: dbMessages }] = await Promise.all([
@@ -160,8 +180,6 @@ export default function App() {
       setMessages([])
       setLastReadChatAt(0)
     }
-
-    setLoadingProducts(false)
   }, [])
 
   useEffect(() => {
@@ -180,7 +198,8 @@ export default function App() {
       loadMarketplace(activeUser)
     })
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'INITIAL_SESSION') return
       const activeUser = session?.user || null
       if (activeUser && !isUmtEmail(activeUser.email)) {
         supabase.auth.signOut()
@@ -190,6 +209,13 @@ export default function App() {
         return
       }
       setUser(activeUser)
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthModalState({
+          open: true,
+          prompt: 'Enter a new password for your UMT Mart account.',
+          mode: 'update-password',
+        })
+      }
       loadMarketplace(activeUser)
     })
 
@@ -222,6 +248,15 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_LOCAL_PRODUCTS, JSON.stringify(localProducts))
   }, [localProducts])
+
+  useEffect(() => {
+    if (!user?.id || !dbReady) return
+    try {
+      localStorage.setItem(STORAGE_CACHED_PRODUCTS, JSON.stringify(dbProducts))
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [dbProducts, user?.id, dbReady])
 
   useEffect(() => {
     if (!user?.id) return
@@ -344,29 +379,78 @@ export default function App() {
     return [...sameCat, ...others].slice(0, 4)
   }, [activeProducts, selectedProduct])
 
-  function navigateTo(view) {
+  useEffect(() => {
+    if (!window.history.state?.view) {
+      const params = new URLSearchParams(window.location.search)
+      const initialItem = params.get('item')
+      const initialView = initialItem ? 'detail' : params.get('view') || 'home'
+      window.history.replaceState(
+        { view: initialView, itemId: initialItem },
+        '',
+        window.location.href
+      )
+    }
+
+    function handlePopState(event) {
+      const state = event.state || {}
+      const params = new URLSearchParams(window.location.search)
+      const nextItemId = state.itemId || params.get('item')
+      const nextView = state.view || (nextItemId ? 'detail' : params.get('view') || 'home')
+
+      setIsSellOpen(false)
+      setEditingProduct(null)
+      setAuthModalState({ open: false, prompt: '' })
+
+      if (nextView === 'detail' && nextItemId) {
+        const found = allProducts.find((p) => String(p.id) === String(nextItemId))
+        if (found) {
+          setSelectedProduct(found)
+          setActiveView('detail')
+          return
+        }
+      }
+
+      setSelectedProduct(null)
+      setActiveView(nextView === 'detail' ? 'home' : nextView)
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [allProducts])
+
+  function navigateTo(view, { push = true, itemId = null } = {}) {
     setActiveView(view)
     if (view === 'messages' && user?.id) {
       const now = nowMs()
       setLastReadChatAt(now)
       localStorage.setItem(getChatReadKey(user.id), String(now))
     }
-    if (view !== 'detail') {
-      const url = new URL(window.location.href)
-      if (url.searchParams.has('item')) {
-        url.searchParams.delete('item')
-        window.history.replaceState({}, '', url.pathname + url.search)
-      }
+
+    const url = new URL(window.location.href)
+    if (view === 'detail' && itemId) {
+      url.searchParams.delete('view')
+      url.searchParams.set('item', String(itemId))
+    } else if (view === 'home') {
+      url.searchParams.delete('item')
+      url.searchParams.delete('view')
+    } else {
+      url.searchParams.delete('item')
+      url.searchParams.set('view', view)
     }
+
+    const nextUrl = url.pathname + url.search
+    if (push) {
+      window.history.pushState({ view, itemId }, '', nextUrl)
+    } else {
+      window.history.replaceState({ view, itemId }, '', nextUrl)
+    }
+
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   function handleSelectProduct(product) {
     setSelectedProduct(product)
-    const url = new URL(window.location.href)
-    url.searchParams.set('item', String(product.id))
-    window.history.replaceState({}, '', url.pathname + url.search)
-    navigateTo('detail')
+    navigateTo('detail', { push: true, itemId: String(product.id) })
   }
 
   function handleSearchSubmit(e) {
@@ -422,16 +506,17 @@ export default function App() {
           productInput,
           user
         )
-        if (!error && product) {
-          setDbProducts((prev) =>
-            prev.map((item) => (item.id === product.id ? product : item))
-          )
-          setSelectedProduct(product)
-          setEditingProduct(null)
-          setIsSellOpen(false)
-          setToast('Listing updated')
-          return
+        if (error || !product) {
+          throw new Error(error?.message || 'Failed to update listing in Supabase')
         }
+        setDbProducts((prev) =>
+          prev.map((item) => (item.id === product.id ? product : item))
+        )
+        setSelectedProduct(product)
+        setEditingProduct(null)
+        setIsSellOpen(false)
+        setToast('Listing updated')
+        return
       }
 
       const updatedLocal = {
@@ -697,7 +782,9 @@ export default function App() {
       localStorage.removeItem(getMessagesStorageKey(user.id))
     }
     localStorage.removeItem(STORAGE_LOCAL_MESSAGES)
+    localStorage.removeItem(STORAGE_CACHED_PRODUCTS)
     await supabase.auth.signOut()
+    setDbProducts([])
     setMessages([])
     setSavedIds(loadStoredJson(STORAGE_SAVED_IDS, []))
     setToast('Signed out')
@@ -767,7 +854,7 @@ export default function App() {
               onChange={(e) => {
                 setSearchQuery(e.target.value)
                 if (activeView !== 'marketplace' && e.target.value.trim()) {
-                  setActiveView('marketplace')
+                  navigateTo('marketplace')
                 }
               }}
             />
@@ -876,6 +963,9 @@ export default function App() {
             products={activeProducts}
             categories={categories}
             savedIds={savedIds}
+            loading={loadingProducts}
+            user={user}
+            onSignIn={() => setAuthModalState({ open: true, prompt: '' })}
             onToggleSave={handleToggleSave}
             onSelectProduct={handleSelectProduct}
             onExploreMarketplace={() => {
@@ -911,6 +1001,8 @@ export default function App() {
             onSelectProduct={handleSelectProduct}
             onResetFilters={resetFilters}
             loading={loadingProducts}
+            user={user}
+            onSignIn={() => setAuthModalState({ open: true, prompt: '', mode: 'signin' })}
             hasMore={hasMoreProducts}
             loadingMore={loadingMore}
             onLoadMore={handleLoadMoreProducts}
@@ -919,6 +1011,7 @@ export default function App() {
 
         {activeView === 'detail' && selectedProduct && (
           <ProductDetailView
+            key={selectedProduct.id}
             product={selectedProduct}
             relatedProducts={relatedProducts}
             savedIds={savedIds}
@@ -974,6 +1067,7 @@ export default function App() {
             isAdmin={isAdmin}
             pendingCount={pendingCount}
             onOpenAdmin={() => navigateTo('admin')}
+            onOpenReports={() => navigateTo('analytics')}
             myActiveProducts={myActiveProducts}
             mySoldProducts={mySoldProducts}
             savedIds={savedIds}
@@ -1032,16 +1126,13 @@ export default function App() {
 
         <button
           type="button"
-          className={`mobile-nav-item ${
-            activeView === 'marketplace' && activeTab === 'saved' ? 'active' : ''
-          }`}
-          onClick={() => {
-            setActiveTab('saved')
-            navigateTo('marketplace')
-          }}
+          className={`mobile-nav-item ${activeView === 'messages' ? 'active' : ''}`}
+          onClick={() => navigateTo('messages')}
         >
-          <HeartIcon size={18} />
-          <span>Wishlist</span>
+          <MessageIcon size={18} />
+          <span>
+            Chats{unreadMessagesCount > 0 ? ` (${unreadMessagesCount})` : ''}
+          </span>
         </button>
 
         <button
@@ -1075,12 +1166,14 @@ export default function App() {
 
       {authModalState.open && (
         <AuthModal
+          key={authModalState.mode || 'signin'}
           initialPrompt={authModalState.prompt}
-          onClose={() => setAuthModalState({ open: false, prompt: '' })}
-          onSuccess={(signedInUser) => {
+          initialMode={authModalState.mode || 'signin'}
+          onClose={() => setAuthModalState({ open: false, prompt: '', mode: 'signin' })}
+          onSuccess={(signedInUser, customMessage) => {
             setUser(signedInUser)
-            setAuthModalState({ open: false, prompt: '' })
-            setToast('Signed in successfully')
+            setAuthModalState({ open: false, prompt: '', mode: 'signin' })
+            setToast(customMessage || 'Signed in successfully')
           }}
         />
       )}

@@ -16,6 +16,7 @@ export default function ProfileView({
   isAdmin = false,
   pendingCount = 0,
   onOpenAdmin,
+  onOpenReports,
   myActiveProducts,
   mySoldProducts,
   savedIds,
@@ -40,11 +41,13 @@ export default function ProfileView({
   const [nameInput, setNameInput] = useState(fullName)
   const [deptInput, setDeptInput] = useState(department)
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
 
   async function handleSaveProfile(e) {
     e.preventDefault()
     if (!user) return
     setSaving(true)
+    setSaveError('')
     const { data, error } = await supabase.auth.updateUser({
       data: {
         full_name: nameInput.trim() || fullName,
@@ -52,7 +55,11 @@ export default function ProfileView({
       },
     })
     setSaving(false)
-    if (!error && data?.user) {
+    if (error) {
+      setSaveError(error.message || 'Could not update profile.')
+      return
+    }
+    if (data?.user) {
       onProfileUpdated(data.user)
       setEditing(false)
     }
@@ -112,7 +119,19 @@ export default function ProfileView({
           <button
             type="button"
             className="btn btn-outline btn-sm"
-            onClick={() => setEditing((v) => !v)}
+            onClick={onOpenReports}
+          >
+            Reports
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => {
+              setNameInput(fullName)
+              setDeptInput(department)
+              setSaveError('')
+              setEditing((v) => !v)
+            }}
           >
             {editing ? 'Cancel' : 'Edit Profile'}
           </button>
@@ -132,6 +151,11 @@ export default function ProfileView({
           onSubmit={handleSaveProfile}
           style={{ marginBottom: '24px' }}
         >
+          {saveError && (
+            <div style={{ width: '100%', color: 'var(--coral)', fontSize: '13px', fontWeight: 600 }}>
+              {saveError}
+            </div>
+          )}
           <div style={{ display: 'flex', gap: '10px', flex: 1, flexWrap: 'wrap' }}>
             <input
               className="form-input"

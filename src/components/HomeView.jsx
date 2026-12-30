@@ -5,6 +5,9 @@ export default function HomeView({
   products,
   categories,
   savedIds,
+  loading = false,
+  user = null,
+  onSignIn,
   onToggleSave,
   onSelectProduct,
   onExploreMarketplace,
@@ -73,6 +76,30 @@ export default function HomeView({
                 onSelect={onSelectProduct}
               />
             ))}
+          </div>
+        ) : loading ? (
+          <div className="product-grid">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="skeleton-card" aria-hidden="true">
+                <div className="skeleton-media" />
+                <div className="skeleton-body">
+                  <div className="skeleton-line short" />
+                  <div className="skeleton-line" />
+                  <div className="skeleton-line short" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : !user ? (
+          <div className="empty-state">
+            <h3>Sign in with your UMT email to browse listings</h3>
+            <p>
+              Campus Mart is exclusive to University of Management and Technology
+              students (@umt.edu.pk) to keep seller contacts safe.
+            </p>
+            <button type="button" className="btn btn-coral" onClick={onSignIn}>
+              Sign In / Create Account
+            </button>
           </div>
         ) : (
           <div className="empty-state">

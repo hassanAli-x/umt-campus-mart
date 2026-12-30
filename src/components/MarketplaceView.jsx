@@ -25,6 +25,8 @@ export default function MarketplaceView({
   onSelectProduct,
   onResetFilters,
   loading,
+  user = null,
+  onSignIn,
   hasMore,
   loadingMore,
   onLoadMore,
@@ -226,6 +228,17 @@ export default function MarketplaceView({
               </div>
             )}
           </>
+        ) : !user && !loading ? (
+          <div className="empty-state">
+            <h3>Sign in with your UMT email to browse ads</h3>
+            <p>
+              Campus Mart is exclusive to UMT students (@umt.edu.pk) to keep seller
+              contact details safe.
+            </p>
+            <button type="button" className="btn btn-coral" onClick={onSignIn}>
+              Sign In / Create Account
+            </button>
+          </div>
         ) : (
           <div className="empty-state">
             <h3>No ads found</h3>

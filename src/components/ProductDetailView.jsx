@@ -56,7 +56,7 @@ export default function ProductDetailView({
   const [showReport, setShowReport] = useState(false)
   const [reportReason, setReportReason] = useState('Spam or fake listing')
   const [chatText, setChatText] = useState(
-    `Hi ${product.sellerName.split(' ')[0]}, is "${product.title}" still available?`
+    `Hi ${(product.sellerName || 'Seller').split(' ')[0]}, is "${product.title || 'this item'}" still available?`
   )
 
   const isSaved = savedIds.includes(product.id)
@@ -221,7 +221,7 @@ export default function ProductDetailView({
             >
               This item has been marked as sold.
             </div>
-          ) : (
+          ) : !product.isMine ? (
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <button
                 type="button"
@@ -252,7 +252,7 @@ export default function ProductDetailView({
                 {isSaved ? 'Saved' : 'Save'}
               </button>
             </div>
-          )}
+          ) : null}
 
           {showContact && !product.isSold && (
             <div className="chat-box">
